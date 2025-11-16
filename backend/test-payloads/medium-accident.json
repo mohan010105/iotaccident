@@ -1,0 +1,13 @@
+{
+  "comment": "MEDIUM ACCIDENT - Moderate impact",
+  "ax": 12.3,
+  "ay": -15.8,
+  "az": 8.1,
+  "gx": 2.5,
+  "gy": 1.9,
+  "gz": 0.8,
+  "sound": 82.4,
+  "latitude": 13.0827,
+  "longitude": 80.2707,
+  "timestamp": "2025-01-21T12:31:22Z"
+}

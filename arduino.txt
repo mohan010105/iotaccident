@@ -1,0 +1,194 @@
+/* ESP32 DevKit V1
+   - MPU6050 (I2C: SDA=21, SCL=22)
+   - MAX9814 mic (analog pin 34)
+   - GPS NEO-6M (UART: RX=16, TX=17)
+   - Motor driver L298N control on pins (26,27,14,12)
+   - Uploads to Firebase /car1 structure and hosts simple WiFi control endpoints
+*/
+
+#include <WiFi.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
+#include <FirebaseESP32.h>
+#include <Wire.h>
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_Sensor.h>
+#include <TinyGPSPlus.h>
+#include <HardwareSerial.h>
+
+///// CONFIG - REPLACE THESE /////
+#define WIFI_SSID "RedBlue"
+#define WIFI_PASS "inba1234"
+
+#define FIREBASE_HOST "https://accidentai-default-rtdb.firebaseio.com/"
+#define FIREBASE_AUTH "AIzaSyBa9L3m0Aag4VaNPjOFZaHMUfYVj2OQ-xA"
+
+///// END CONFIG /////
+
+FirebaseData fbdo;
+Adafruit_MPU6050 mpu;
+TinyGPSPlus gps;
+HardwareSerial gpsSerial(1);
+
+const int micPin = 34;          // MAX9814 analog out
+const int motorIN1 = 26;
+const int motorIN2 = 27;
+const int motorIN3 = 14;
+const int motorIN4 = 12;
+
+AsyncWebServer server(80);
+
+// thresholds (tune during testing)
+float impactThreshold = 25.0;   // sum of abs(ax,ay,az)
+int soundThreshold = 3000;      // analogRead threshold (0-4095)
+
+// helper to compute impact score
+float computeImpact(float ax, float ay, float az) {
+  return fabs(ax) + fabs(ay) + fabs(az);
+}
+
+// RC motor functions
+void forwardCar() {
+  digitalWrite(motorIN1, HIGH);
+  digitalWrite(motorIN2, LOW);
+  digitalWrite(motorIN3, HIGH);
+  digitalWrite(motorIN4, LOW);
+}
+void backwardCar() {
+  digitalWrite(motorIN1, LOW);
+  digitalWrite(motorIN2, HIGH);
+  digitalWrite(motorIN3, LOW);
+  digitalWrite(motorIN4, HIGH);
+}
+void leftCar() {
+  digitalWrite(motorIN1, LOW);
+  digitalWrite(motorIN2, HIGH);
+  digitalWrite(motorIN3, HIGH);
+  digitalWrite(motorIN4, LOW);
+}
+void rightCar() {
+  digitalWrite(motorIN1, HIGH);
+  digitalWrite(motorIN2, LOW);
+  digitalWrite(motorIN3, LOW);
+  digitalWrite(motorIN4, HIGH);
+}
+void stopCar() {
+  digitalWrite(motorIN1, LOW);
+  digitalWrite(motorIN2, LOW);
+  digitalWrite(motorIN3, LOW);
+  digitalWrite(motorIN4, LOW);
+}
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21,22);
+
+  // motors
+  pinMode(motorIN1, OUTPUT); pinMode(motorIN2, OUTPUT);
+  pinMode(motorIN3, OUTPUT); pinMode(motorIN4, OUTPUT);
+  stopCar();
+
+  // sensors
+  if (!mpu.begin()) {
+    Serial.println("MPU6050 not found. Check wiring.");
+    while (1) delay(10);
+  }
+  Serial.println("MPU6050 ready");
+
+  gpsSerial.begin(9600, SERIAL_8N1, 16, 17); // RX=16, TX=17
+
+  // WiFi - start as AP for RC control + also connect to existing WiFi for Firebase
+  // Option: connect to existing WiFi (recommended if available)
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial.print("Connecting WiFi");
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis()-start < 10000) {
+    Serial.print(".");
+    delay(500);
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nConnected to WiFi");
+    Serial.print("IP: "); Serial.println(WiFi.localIP());
+  } else {
+    // fallback: start AP for direct phone connection
+    Serial.println("\nWiFi connect failed - starting AP 'CAR-CONTROLLER'");
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP("CAR-CONTROLLER", "12345678");
+    Serial.print("AP IP: "); Serial.println(WiFi.softAPIP());
+  }
+
+  // Firebase
+  Firebase.begin(FIREBASE_HOST, FIREBASE_AUTH);
+  Firebase.reconnectWiFi(true);
+
+  // HTTP server endpoints for RC control
+  server.on("/forward", HTTP_GET, [](AsyncWebServerRequest *req){
+    forwardCar(); req->send(200, "text/plain", "OK");
+  });
+  server.on("/backward", HTTP_GET, [](AsyncWebServerRequest *req){
+    backwardCar(); req->send(200, "text/plain", "OK");
+  });
+  server.on("/left", HTTP_GET, [](AsyncWebServerRequest *req){
+    leftCar(); req->send(200, "text/plain", "OK");
+  });
+  server.on("/right", HTTP_GET, [](AsyncWebServerRequest *req){
+    rightCar(); req->send(200, "text/plain", "OK");
+  });
+  server.on("/stop", HTTP_GET, [](AsyncWebServerRequest *req){
+    stopCar(); req->send(200, "text/plain", "OK");
+  });
+  server.begin();
+  Serial.println("Web server started");
+}
+
+void loop() {
+  // read MPU6050
+  sensors_event_t a, g, temp;
+  mpu.getEvent(&a, &g, &temp);
+  float ax = a.acceleration.x;
+  float ay = a.acceleration.y;
+  float az = a.acceleration.z;
+
+  float impact = computeImpact(ax, ay, az);
+
+  // read mic
+  int sound = analogRead(micPin);
+
+  // read GPS
+  while (gpsSerial.available()) gps.encode(gpsSerial.read());
+  double lat = gps.location.isValid() ? gps.location.lat() : 0.0;
+  double lon = gps.location.isValid() ? gps.location.lng() : 0.0;
+
+  // accident detection logic
+  bool accident = (impact > impactThreshold && sound > soundThreshold);
+
+  // upload structured data to Firebase (/car1/data, /car1/location, /car1/status)
+  String base = "/car1";
+  Firebase.setFloat(fbdo, (base + "/data/ax").c_str(), ax);
+  Firebase.setFloat(fbdo, (base + "/data/ay").c_str(), ay);
+  Firebase.setFloat(fbdo, (base + "/data/az").c_str(), az);
+  Firebase.setFloat(fbdo, (base + "/data/impact_score").c_str(), impact);
+  Firebase.setInt(fbdo,   (base + "/data/sound").c_str(), sound);
+  Firebase.setFloat(fbdo, (base + "/location/lat").c_str(), lat);
+  Firebase.setFloat(fbdo, (base + "/location/lon").c_str(), lon);
+  Firebase.setBool(fbdo,  (base + "/status/accident").c_str(), accident);
+  Firebase.setFloat(fbdo, (base + "/status/last_update").c_str(), (float) (millis()/1000));
+
+  // if accident -> set capture_request and append to history
+  if (accident) {
+    Firebase.setBool(fbdo, (base + "/status/capture_request").c_str(), true);
+    // create history event (simple timestamp id)
+    String evt = "/car1/history/event_" + String(millis());
+    Firebase.setFloat(fbdo, (evt + "/impact_score").c_str(), impact);
+    Firebase.setFloat(fbdo, (evt + "/lat").c_str(), lat);
+    Firebase.setFloat(fbdo, (evt + "/lon").c_str(), lon);
+    Firebase.setFloat(fbdo, (evt + "/timestamp").c_str(), (float) (millis()/1000));
+  }
+
+  // debug print
+  Serial.printf("ax:%.2f ay:%.2f az:%.2f impact:%.2f sound:%d lat:%.6f lon:%.6f acc:%d\n",
+                ax, ay, az, impact, sound, lat, lon, accident?1:0);
+
+  delay(400); // adjust as needed
+}

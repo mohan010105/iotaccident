@@ -1,0 +1,57 @@
+#!/bin/bash
+# Manual SMS Testing Guide
+
+echo "╔════════════════════════════════════════════╗"
+echo "║  📱 MANUAL SMS TESTING GUIDE               ║"
+echo "╚════════════════════════════════════════════╝"
+
+echo ""
+echo "STEP 1: Verify Environment Variables"
+echo "======================================="
+echo "Check that .env has REAL credentials (not placeholders)"
+echo ""
+grep -E "TWILIO|GEMINI|EMERGENCY" .env || echo "⚠️ Missing variables"
+
+echo ""
+echo "STEP 2: Test SMS Capability"
+echo "=============================="
+echo "Run: npm test"
+echo "Expected: ✅ TEST SMS SENT SUCCESSFULLY"
+echo ""
+
+echo "STEP 3: Start Backend Server"
+echo "=============================="
+echo "Run: npm start"
+echo "Expected: ✅ Running on http://localhost:5000"
+echo ""
+
+echo "STEP 4: Send High-Accident Test Payload"
+echo "=========================================="
+echo "Run:"
+echo "curl -X POST http://localhost:5000/api/sensor \\"
+echo "  -H 'Content-Type: application/json' \\"
+echo "  -d @backend/test-payloads/high-accident.json"
+echo ""
+
+echo "STEP 5: Watch Server Logs for:"
+echo "==============================="
+echo "✅ AI Analysis Result: {\"accident_detected\": true, ...}"
+echo "🚨 ACCIDENT DETECTED!"
+echo "📞 Triggering SMS via Twilio..."
+echo "✅ SMS sent successfully!"
+echo ""
+
+echo "STEP 6: Verify SMS Received"
+echo "============================"
+echo "Check EMERGENCY_PHONE for SMS message"
+echo "Expected: SMS within 2 minutes"
+echo ""
+
+echo "🔧 If SMS Not Received:"
+echo "========================"
+echo "1. Check credentials in .env are REAL (not placeholders)"
+echo "2. Verify phone number format: +91XXXXXXXXXX"
+echo "3. Check Twilio account status"
+echo "4. If trial account: Verify emergency number in Verified Caller IDs"
+echo "5. Check server logs for ❌ errors"
+echo ""

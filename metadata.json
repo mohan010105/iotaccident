@@ -1,0 +1,7 @@
+{
+  "name": "IoT Accident Detection Dashboard",
+  "description": "A dashboard to visualize real-time sensor data from an IoT device, analyze it for potential accidents using AI, and view a history of events.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

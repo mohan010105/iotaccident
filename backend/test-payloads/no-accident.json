@@ -1,0 +1,13 @@
+{
+  "comment": "NO ACCIDENT - Normal driving conditions",
+  "ax": 0.5,
+  "ay": -0.3,
+  "az": 9.81,
+  "gx": 0.1,
+  "gy": 0.2,
+  "gz": 0.05,
+  "sound": 65.2,
+  "latitude": 13.0827,
+  "longitude": 80.2707,
+  "timestamp": "2025-01-21T12:32:22Z"
+}

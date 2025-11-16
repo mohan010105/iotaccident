@@ -1,0 +1,24 @@
+{
+  "name": "iot-accident-detection-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Node.js backend for IoT Accident Detection System",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node test-sms.js",
+    "test-send-alert": "node test-send-alert.js",
+    "verify-sms": "node verify-sms.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "dotenv": "^16.3.1",
+    "twilio": "^4.10.0",
+    "@google/generative-ai": "^0.12.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

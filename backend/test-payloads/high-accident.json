@@ -1,0 +1,13 @@
+{
+  "comment": "HIGH ACCIDENT - Should trigger SMS",
+  "ax": 18.5,
+  "ay": -22.3,
+  "az": 5.2,
+  "gx": 4.2,
+  "gy": 3.8,
+  "gz": 2.1,
+  "sound": 95.5,
+  "latitude": 13.0827,
+  "longitude": 80.2707,
+  "timestamp": "2025-01-21T12:30:22Z"
+}
